@@ -1,0 +1,21 @@
+[package]
+name = "dk-framework"
+description = "Main loop and memory pools for programs that draw with deko3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+deko3d.workspace = true
+nx-services.workspace = true
+nx-sf.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+nx.workspace = true
+
+[dev-dependencies]
+nx-mock.workspace = true
+
+[lints]
+workspace = true

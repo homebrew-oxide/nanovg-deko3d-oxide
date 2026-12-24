@@ -63,6 +63,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dk-framework"
+version = "0.1.0"
+dependencies = [
+ "deko3d",
+ "nx",
+ "nx-mock",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
 name = "fontstash"
 version = "0.1.0"
 dependencies = [
@@ -135,6 +146,13 @@ name = "nx-format"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "nx-mock"
+version = "0.1.0"
+dependencies = [
+ "nx-sf",
 ]
 
 [[package]]
