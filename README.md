@@ -24,9 +24,25 @@ nanovg-deko3d-oxide draws vector graphics and text for Nintendo Switch homebrew,
 You need:
 
 - [rustup](https://rustup.rs/). It reads `rust-toolchain.toml` and installs the nightly toolchain that the project names.
-- `elf2nro` from the devkitPro package `switch-tools`, and the shader compiler from the package `uam`. The devkitA64 compiler is not needed.
+- `elf2nro` from [switch-tools-oxide](https://github.com/homebrew-oxide/switch-tools-oxide). devkitPro is not needed, and the build compiles the shaders with the library of [uam-oxide](https://github.com/homebrew-oxide/uam-oxide).
 
-The crates are not on crates.io. Dependencies are paths, so put `nanovg-deko3d-oxide`, [deko3d-oxide](https://github.com/homebrew-oxide/deko3d-oxide) and [libnx-oxide](https://github.com/homebrew-oxide/libnx-oxide) in the same folder as your project.
+```sh
+# The build tools, into ~/.cargo/bin
+cargo install --locked --git https://github.com/homebrew-oxide/switch-tools-oxide switch-tools
+```
+
+The crates are not on crates.io. A program takes them from GitHub, together with [deko3d-oxide](https://github.com/homebrew-oxide/deko3d-oxide) and [libnx-oxide](https://github.com/homebrew-oxide/libnx-oxide):
+
+```toml
+[dependencies]
+deko3d = { git = "https://github.com/homebrew-oxide/deko3d-oxide" }
+nanovg = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nanovg-dk = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nx = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-display = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+```
+
+Write them without a branch or revision, so that Cargo builds one copy of each.
 
 ## Quick start
 
@@ -56,9 +72,13 @@ fn draw(context: &mut Context<'_>) {
 }
 ```
 
-[First drawing](docs/first-drawing.md) has the complete program around this function. To see more, build the demo in `nanovg-deko3d-oxide`:
+[First drawing](docs/first-drawing.md) has the complete program around this function. To see more, build the demo:
 
 ```sh
+# Get the library with its examples
+git clone https://github.com/homebrew-oxide/nanovg-deko3d-oxide
+cd nanovg-deko3d-oxide
+
 # Build the demo
 cargo build-switch --release -p demo
 
@@ -77,7 +97,6 @@ The library is tested in the Eden emulator and has not run on a real console.
 | `Flags::ANTIALIAS` | Get smooth edges |
 | `Flags::STENCIL_STROKES` | Draw transparent strokes that cross themselves in one color |
 | Feature `software` of `nanovg` | Draw into memory, for tests and on a computer |
-| Variable `DEVKITPRO` | Find `uam` in another folder than `/opt/devkitpro` |
 
 ## Documentation
 

@@ -5,15 +5,11 @@ This page builds a program that draws a box with text, and then adds fonts and i
 ## Create the project
 
 ```text
-work/
-  deko3d-oxide/
-  libnx-oxide/
-  nanovg-deko3d-oxide/
-  my-drawing/
-    .cargo/config.toml
-    Cargo.toml
-    rust-toolchain.toml
-    src/main.rs
+my-drawing/
+  .cargo/config.toml
+  Cargo.toml
+  rust-toolchain.toml
+  src/main.rs
 ```
 
 The [libnx-oxide guide](https://github.com/homebrew-oxide/libnx-oxide/blob/main/docs/getting-started.md) explains the target, packing, icons and running on a console.
@@ -27,11 +23,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-deko3d = { path = "../deko3d-oxide/crates/deko3d" }
-nanovg = { path = "../nanovg-deko3d-oxide/crates/nanovg" }
-nanovg-dk = { path = "../nanovg-deko3d-oxide/crates/nanovg-dk" }
-nx = { path = "../libnx-oxide/crates/nx" }
-nx-display = { path = "../libnx-oxide/crates/nx-display" }
+deko3d = { git = "https://github.com/homebrew-oxide/deko3d-oxide" }
+nanovg = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nanovg-dk = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nx = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-display = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 
 [profile.dev]
 panic = "abort"
@@ -261,7 +257,7 @@ fn draw_photo(context: &mut Context<'_>, photo: nanovg::ImageId) {
 
 ## Draw on a computer
 
-With the feature `software`, the crate `nanovg` has a `Picture` that takes the same frames as the GPU. A test can look at its pixels:
+With the feature `software`, the crate `nanovg` has a `Picture` that takes the same frames as the GPU. A test can look at its pixels. In a program for the computer, depend on `nanovg = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide", features = ["software"] }`:
 
 ```rust
 use nanovg::{Color, Context, Flags, Picture};
@@ -279,7 +275,7 @@ fn main() {
 }
 ```
 
-The demo does this too. It takes a folder with `fonts/Roboto-Regular.ttf` and writes `demo.ppm`:
+The demo does this too. It takes a folder with `fonts/Roboto-Regular.ttf` and writes `demo.ppm`. In a clone of the library:
 
 ```sh
 cargo run --release -p demo -- <folder>

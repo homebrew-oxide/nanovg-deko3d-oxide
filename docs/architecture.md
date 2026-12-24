@@ -15,7 +15,7 @@ This page is for contributors.
 
 `nanovg` knows nothing about the GPU. `Context::end_frame` returns a `Frame` with vertices, calls and changes of images. `nanovg_dk::Renderer` and `nanovg::Picture` both take it, so another renderer only has to read a `Frame`.
 
-`nanovg-dk` and `dk-framework` are generic over the kernel, so they also build and run on a computer. `build.rs` of `nanovg-dk` compiles the GLSL shaders with `uam` when the target is the console, and the program contains the result.
+`nanovg-dk` and `dk-framework` are generic over the kernel, so they also build and run on a computer. `build.rs` of `nanovg-dk` compiles the GLSL shaders with the compiler of [uam-oxide](https://github.com/homebrew-oxide/uam-oxide) when the target is the console, and the program contains the result.
 
 ## Unsafe code
 
