@@ -180,6 +180,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stb-image"
+version = "0.1.0"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "stb-truetype"
 version = "0.1.0"
 dependencies = [

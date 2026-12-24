@@ -16,6 +16,7 @@ libm = "0.2"
 nanovg = { path = "crates/nanovg" }
 nx = { path = "../libnx-oxide/crates/nx", default-features = false }
 nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
+stb-image = { path = "crates/stb-image" }
 stb-truetype = { path = "crates/stb-truetype" }
 
 [workspace.lints.rust]
