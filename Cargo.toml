@@ -24,6 +24,7 @@ nx-services = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 nx-sf = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 stb-image = { path = "crates/stb-image" }
 stb-truetype = { path = "crates/stb-truetype" }
+uam = { git = "https://github.com/homebrew-oxide/uam-oxide" }
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"

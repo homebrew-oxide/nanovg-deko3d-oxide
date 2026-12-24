@@ -1,42 +1,38 @@
 // SPDX-License-Identifier: Zlib
+// Copyright (C) 2018-2020 fincs
 
-//! Compiles the shaders with `uam`, which comes with the package `uam` of devkitPro.
+//! Compiles the shaders with the compiler of uam-oxide.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::{env, fs};
 
-const SHADERS: [(&str, &str); 3] = [
-    ("fill_vsh", "vert"),
-    ("fill_aa_fsh", "frag"),
-    ("fill_fsh", "frag"),
+use uam::Stage;
+
+const SHADERS: [(&str, Stage); 3] = [
+    ("fill_vsh", Stage::Vertex),
+    ("fill_aa_fsh", Stage::Fragment),
+    ("fill_fsh", Stage::Fragment),
 ];
 
 fn main() {
     println!("cargo::rerun-if-changed=shaders");
-    println!("cargo::rerun-if-env-changed=DEVKITPRO");
     let is_console = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("horizon");
-    let devkitpro = env::var_os("DEVKITPRO").map_or_else(|| "/opt/devkitpro".into(), PathBuf::from);
-    let compiler = devkitpro.join("tools/bin/uam");
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     for (name, stage) in SHADERS {
-        let output = out_dir.join(name).with_extension("dksh");
-        if is_console {
-            compile(&compiler, stage, name, &output);
+        // Nothing else can run them.
+        let dksh = if is_console {
+            compile(name, stage)
         } else {
-            // Nothing else can run them.
-            fs::write(output, []).unwrap();
-        }
+            Vec::new()
+        };
+        fs::write(out_dir.join(name).with_extension("dksh"), dksh).unwrap();
     }
 }
 
-fn compile(compiler: &Path, stage: &str, name: &str, output: &Path) {
-    let status = Command::new(compiler)
-        .arg(format!("--stage={stage}"))
-        .arg("--out")
-        .arg(output)
-        .arg(format!("shaders/{name}.glsl"))
-        .status()
-        .unwrap_or_else(|error| panic!("cannot run {}: {error}", compiler.display()));
-    assert!(status.success(), "{name} has an error");
+fn compile(name: &str, stage: Stage) -> Vec<u8> {
+    let source = fs::read(format!("shaders/{name}.glsl")).unwrap();
+    let shader = uam::compile(&source, stage)
+        .unwrap_or_else(|error| panic!("{name} has an error:\n{error}"));
+    eprint!("{}", shader.warnings());
+    shader.dksh()
 }

@@ -137,6 +137,7 @@ dependencies = [
  "deko3d",
  "nanovg",
  "nx-sf",
+ "uam",
 ]
 
 [[package]]
@@ -280,6 +281,130 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
 ]
+
+[[package]]
+name = "uam"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-codegen",
+ "uam-emit",
+ "uam-hir",
+ "uam-ir",
+ "uam-link",
+ "uam-nv50",
+ "uam-opt",
+ "uam-parse",
+ "uam-tgsi",
+ "uam-to-tgsi",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-ast"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-types",
+]
+
+[[package]]
+name = "uam-codegen"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-nv50",
+ "uam-tgsi",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-emit"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-nv50",
+]
+
+[[package]]
+name = "uam-hir"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-ast",
+ "uam-ir",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-ir"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-types",
+]
+
+[[package]]
+name = "uam-link"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-ir",
+ "uam-opt",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-nv50"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-tgsi",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-opt"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-ir",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-parse"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-ast",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-tgsi"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-types",
+]
+
+[[package]]
+name = "uam-to-tgsi"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+dependencies = [
+ "uam-ir",
+ "uam-link",
+ "uam-opt",
+ "uam-tgsi",
+ "uam-types",
+]
+
+[[package]]
+name = "uam-types"
+version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
 
 [[package]]
 name = "unicode-ident"

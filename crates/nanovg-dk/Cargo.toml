@@ -12,5 +12,8 @@ bytemuck.workspace = true
 deko3d.workspace = true
 nx-sf.workspace = true
 
+[build-dependencies]
+uam.workspace = true
+
 [lints]
 workspace = true
