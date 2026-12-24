@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Zlib"
+repository = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide"
+
+[workspace.dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+deko3d = { path = "../deko3d-oxide/crates/deko3d" }
+libm = "0.2"
+nanovg = { path = "crates/nanovg" }
+nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
+stb-truetype = { path = "crates/stb-truetype" }
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[profile.dev]
+panic = "abort"
+
+# The tests fill large pictures.
+[profile.dev.package]
+nanovg.opt-level = 1
+stb-truetype.opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true

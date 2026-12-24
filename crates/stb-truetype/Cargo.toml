@@ -1,10 +1,10 @@
 [package]
-name = "ams-truetype"
+name = "stb-truetype"
 description = "Metrics, kerning and pixels of the glyphs in a TrueType font"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
-publish.workspace = true
+repository.workspace = true
 
 [features]
 # A small font that is made in code, for tests.
@@ -15,7 +15,7 @@ libm.workspace = true
 ttf-parser = { version = "0.25", default-features = false, features = ["no-std-float"] }
 
 [dev-dependencies]
-ams-truetype = { path = ".", features = ["test-font"] }
+stb-truetype = { path = ".", features = ["test-font"] }
 
 [lints]
 workspace = true

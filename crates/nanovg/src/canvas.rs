@@ -7,7 +7,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use ams_truetype::Font;
+use stb_truetype::Font;
 
 use crate::paint::{Color, Paint, Scissor, Uniforms};
 use crate::path::{Contour, Path, Tessellator, Vertex};

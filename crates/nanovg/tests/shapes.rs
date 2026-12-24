@@ -3,13 +3,13 @@
 
 //! Shapes, colors and the scissor, as triangles and as pictures.
 
-use ams_nanovg::{Canvas, Color, Font, Frame, Paint, Path, Picture, Scissor, Shape, Vertex};
+use nanovg::{Canvas, Color, Font, Frame, Paint, Path, Picture, Scissor, Shape, Vertex};
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 const WHITE: Color = Color::rgb(255, 255, 255);
 
 fn frame(draw: impl FnOnce(&mut Canvas)) -> Frame {
-    let font = ams_truetype::test_font();
+    let font = stb_truetype::test_font();
     let mut canvas = Canvas::new(Font::parse(&font).unwrap());
     canvas.begin_frame();
     draw(&mut canvas);

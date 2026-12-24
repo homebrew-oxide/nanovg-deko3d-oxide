@@ -8,8 +8,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use ams_truetype::{Font, PixelBox};
 use libm::floorf;
+use stb_truetype::{Font, PixelBox};
 
 use crate::atlas::Atlas;
 

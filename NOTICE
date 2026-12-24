@@ -1,0 +1,8 @@
+nanovg-deko3d-oxide is a Rust rewrite of NanoVG for deko3d.
+
+Upstream: https://github.com/Adubbz/nanovg-deko3d
+Based on commit: bb69eb5f6a7e63e1adedca11249f421a97f6f83a
+
+This is an altered version and not the original software. The upstream
+license and copyright notices apply and are kept in LICENSE. Parts with
+other authors have their own LICENSE in the folder of the crate.

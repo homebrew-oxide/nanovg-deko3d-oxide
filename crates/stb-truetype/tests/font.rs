@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2017 Sean Barrett
 
-use ams_truetype::{Font, PixelBox, test_font};
+use stb_truetype::{Font, PixelBox, test_font};
 
 #[test]
 fn metrics_are_in_units_of_the_font() {

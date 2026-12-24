@@ -9,12 +9,12 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use ams_nanovg::{
+use nanovg::{
     Canvas, Color, Font, Frame, MAX_TEXTURES, Path, Picture, Scissor, TextStyle, TextureUpdate,
     VerticalAlign,
 };
 
-static FONT: LazyLock<Vec<u8>> = LazyLock::new(ams_truetype::test_font);
+static FONT: LazyLock<Vec<u8>> = LazyLock::new(stb_truetype::test_font);
 
 fn canvas() -> Canvas<'static> {
     let mut canvas = Canvas::new(Font::parse(&FONT).unwrap());
@@ -71,11 +71,11 @@ fn a_text_is_as_wide_as_its_glyphs() {
     let font = Font::parse(&FONT).unwrap();
     let advance = |character| i32::from(font.advance(font.glyph_index(character)));
     // Every glyph moves the pen by whole pixels.
-    let expected: i32 = "Daybreak"
+    let expected: i32 = "Vector graphics"
         .chars()
         .map(|c| (advance(c) * 2 + 50) / 100)
         .sum();
-    assert_eq!(canvas.text_width(20.0, "Daybreak"), expected as f32);
+    assert_eq!(canvas.text_width(20.0, "Vector graphics"), expected as f32);
     assert_eq!(canvas.text_width(20.0, ""), 0.0);
 
     let pair = canvas.text_width(20.0, "A") + canvas.text_width(20.0, "V");
