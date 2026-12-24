@@ -63,6 +63,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "demo"
+version = "0.1.0"
+dependencies = [
+ "deko3d",
+ "dk-framework",
+ "libm",
+ "nanovg",
+ "nanovg-dk",
+ "nx",
+ "nx-display",
+]
+
+[[package]]
 name = "dk-framework"
 version = "0.1.0"
 dependencies = [

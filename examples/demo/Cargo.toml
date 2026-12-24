@@ -1,0 +1,29 @@
+[package]
+name = "demo"
+description = "Draws widgets, a graph, pictures and text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "demo"
+test = false
+bench = false
+
+[dependencies]
+libm.workspace = true
+nanovg.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+deko3d.workspace = true
+dk-framework.workspace = true
+nanovg-dk.workspace = true
+nx = { workspace = true, features = ["global-allocator", "panic-handler"] }
+nx-display.workspace = true
+
+[target.'cfg(not(target_os = "horizon"))'.dependencies]
+nanovg = { workspace = true, features = ["software"] }
+
+[lints]
+workspace = true
