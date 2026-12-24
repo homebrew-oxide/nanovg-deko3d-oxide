@@ -45,3 +45,7 @@ stb-truetype.opt-level = 1
 panic = "abort"
 opt-level = "s"
 lto = true
+
+# The example `check` draws large pictures in software.
+[profile.release.package]
+nanovg.opt-level = 3

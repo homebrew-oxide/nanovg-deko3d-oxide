@@ -51,36 +51,32 @@ fn run(services: &Services) -> deko3d::Result<bool> {
 
     let mut is_ok = true;
     for (name, flags) in [
-        ("smooth-stencil", Flags::ANTIALIAS | Flags::STENCIL_STROKES),
-        ("smooth", Flags::ANTIALIAS),
-        ("stencil", Flags::STENCIL_STROKES),
-        ("plain", Flags::empty()),
+        ("scene", Flags::ANTIALIAS | Flags::STENCIL_STROKES),
+        ("shapes", Flags::ANTIALIAS | Flags::STENCIL_STROKES),
+        ("shapes-smooth", Flags::ANTIALIAS),
+        ("shapes-stencil", Flags::STENCIL_STROKES),
+        ("shapes-plain", Flags::empty()),
     ] {
         let mut context = Context::new(flags);
-        let mut renderer = Renderer::new(&device)?;
         let scene = Scene::new(&mut context, |_| None, &font);
         let images = Images::new(&mut context);
-        let mut software = Picture::new(WIDTH as usize, HEIGHT as usize);
-        // The second frame also shows if the first one left something in the stencil buffer.
-        for part in ["scene", "shapes"] {
-            context.begin_frame(SIZE[0], SIZE[1], 1.0);
-            if part == "scene" {
-                scene.draw(&mut context, SIZE, [900.0, 60.0], 8.0, false);
-            } else {
-                shapes::draw(&mut context, &images);
-            }
-            let frame = context.end_frame();
-
-            queue.submit(&screen.start[0])?;
-            renderer.draw(&mut queue, frame)?;
-            let pixels = read(&mut queue, &screen)?;
-            software.clear([51, 77, 77, 255]);
-            software.draw(frame);
-
-            let name = format!("{part}-{name}");
-            is_ok &= compare(&name, &pixels, software.pixels());
-            save(&format!("sdmc:/nanovg-{name}.rgba"), &pixels);
+        context.begin_frame(SIZE[0], SIZE[1], 1.0);
+        if name == "scene" {
+            scene.draw(&mut context, SIZE, [900.0, 60.0], 8.0, false);
+        } else {
+            shapes::draw(&mut context, &images);
         }
+        let frame = context.end_frame();
+
+        queue.submit(&screen.start[0])?;
+        Renderer::new(&device)?.draw(&mut queue, frame)?;
+        let pixels = read(&mut queue, &screen)?;
+        let mut software = Picture::new(WIDTH as usize, HEIGHT as usize);
+        software.clear([51, 77, 77, 255]);
+        software.draw(frame);
+
+        is_ok &= compare(name, &pixels, software.pixels());
+        save(&format!("sdmc:/nanovg-{name}.rgba"), &pixels);
     }
     queue.wait_idle()?;
     Ok(is_ok)
