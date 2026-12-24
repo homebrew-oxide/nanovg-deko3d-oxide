@@ -6,31 +6,40 @@
 //! table in `kern`.
 
 use core::cmp::Ordering;
+use core::ops::Range;
 
-use ttf_parser::{Face, Tag};
+use ttf_parser::{RawFace, Tag};
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Kerning<'a> {
-    Gpos(Table<'a>),
-    Kern(Table<'a>),
-    None,
+enum Format {
+    Gpos,
+    Kern,
 }
 
-impl<'a> Kerning<'a> {
-    pub fn new(face: &Face<'a>) -> Self {
-        let table = |tag| face.raw_face().table(Tag::from_bytes(tag)).map(Table);
-        match (table(b"GPOS"), table(b"kern")) {
-            (Some(table), _) => Self::Gpos(table),
-            (None, Some(table)) => Self::Kern(table),
-            (None, None) => Self::None,
-        }
+/// Where the table is in the file.
+#[derive(Clone, Debug)]
+pub(crate) struct Kerning(Option<(Format, Range<usize>)>);
+
+impl Kerning {
+    pub fn new(face: &RawFace<'_>) -> Self {
+        let find = |tag, format| {
+            let mut tables = face.table_records.into_iter();
+            let table = tables.find(|table| table.tag == Tag::from_bytes(tag))?;
+            let start = table.offset as usize;
+            Some((format, start..start.checked_add(table.length as usize)?))
+        };
+        Self(find(b"GPOS", Format::Gpos).or_else(|| find(b"kern", Format::Kern)))
     }
 
-    pub fn advance(&self, left: u16, right: u16) -> i16 {
-        let advance = match self {
-            Self::Gpos(table) => table.gpos(left, right),
-            Self::Kern(table) => table.kern(left, right),
-            Self::None => None,
+    /// `file` is the file that the face came from.
+    pub fn advance(&self, file: &[u8], left: u16, right: u16) -> i16 {
+        let Some((format, range)) = &self.0 else {
+            return 0;
+        };
+        let table = file.get(range.clone()).map(Table);
+        let advance = match format {
+            Format::Gpos => table.and_then(|table| table.gpos(left, right)),
+            Format::Kern => table.and_then(|table| table.kern(left, right)),
         };
         advance.unwrap_or(0)
     }
@@ -38,7 +47,7 @@ impl<'a> Kerning<'a> {
 
 /// A table with numbers in big endian.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Table<'a>(&'a [u8]);
+struct Table<'a>(&'a [u8]);
 
 /// The bit of a value record for the horizontal advance.
 const X_ADVANCE: u16 = 4;

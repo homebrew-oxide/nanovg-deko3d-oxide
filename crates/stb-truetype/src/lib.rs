@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+mod file;
 mod kerning;
 mod raster;
 #[cfg(feature = "test-font")]
@@ -24,6 +25,7 @@ use ttf_parser::{Face, GlyphId, Rect};
 
 pub use ttf_parser::FaceParsingError;
 
+pub use crate::file::FontFile;
 use crate::kerning::Kerning;
 use crate::raster::Outline;
 #[cfg(feature = "test-font")]
@@ -33,7 +35,7 @@ pub use crate::test_font::test_font;
 #[derive(Clone, Debug)]
 pub struct Font<'a> {
     face: Face<'a>,
-    kerning: Kerning<'a>,
+    kerning: Kerning,
 }
 
 /// The pixels that a glyph covers, relative to its origin on the baseline. `top` is negative above
@@ -48,13 +50,20 @@ pub struct PixelBox {
 
 impl<'a> Font<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, FaceParsingError> {
-        let face = Face::parse(data, 0)?;
+        Self::parse_index(data, 0)
+    }
+
+    /// Reads one of the fonts in a collection.
+    #[doc(alias("stbtt_InitFont", "stbtt_GetFontOffsetForIndex"))]
+    pub fn parse_index(data: &'a [u8], index: u32) -> Result<Self, FaceParsingError> {
+        let face = Face::parse(data, index)?;
         Ok(Self {
-            kerning: Kerning::new(&face),
+            kerning: Kerning::new(face.raw_face()),
             face,
         })
     }
 
+    #[doc(alias = "stbtt_GetFontVMetrics")]
     pub fn ascent(&self) -> i16 {
         self.face.tables().hhea.ascender
     }
@@ -73,29 +82,35 @@ impl<'a> Font<'a> {
     }
 
     /// The factor from units of the font to pixels, if the em square has a height of `pixels`.
+    #[doc(alias = "stbtt_ScaleForMappingEmToPixels")]
     pub fn scale_for_em(&self, pixels: f32) -> f32 {
         pixels / f32::from(self.units_per_em())
     }
 
     /// The factor from units of the font to pixels, if it is `pixels` from the descent to the
     /// ascent.
+    #[doc(alias = "stbtt_ScaleForPixelHeight")]
     pub fn scale_for_height(&self, pixels: f32) -> f32 {
         pixels / (f32::from(self.ascent()) - f32::from(self.descent()))
     }
 
     /// The glyph for a character, or 0 if there is none.
+    #[doc(alias = "stbtt_FindGlyphIndex")]
     pub fn glyph_index(&self, character: char) -> u16 {
         self.face.glyph_index(character).map_or(0, |glyph| glyph.0)
     }
 
     /// From the origin of a glyph to the origin of the next one.
+    #[doc(alias = "stbtt_GetGlyphHMetrics")]
     pub fn advance(&self, glyph: u16) -> u16 {
         self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)
     }
 
     /// What is added to the advance of `left` if `right` comes next.
+    #[doc(alias = "stbtt_GetGlyphKernAdvance")]
     pub fn kerning(&self, left: u16, right: u16) -> i16 {
-        self.kerning.advance(left, right)
+        let file = self.face.raw_face().data;
+        self.kerning.advance(file, left, right)
     }
 
     fn bounds(&self, glyph: u16) -> Option<Rect> {
@@ -106,6 +121,7 @@ impl<'a> Font<'a> {
     }
 
     /// The size of the bitmap of a glyph. Empty for a glyph without an outline, such as a space.
+    #[doc(alias = "stbtt_GetGlyphBitmapBox")]
     pub fn pixel_box(&self, glyph: u16, scale: f32) -> PixelBox {
         let Some(bounds) = self.bounds(glyph) else {
             return PixelBox::default();
@@ -123,6 +139,7 @@ impl<'a> Font<'a> {
 
     /// How much of each pixel in the [`pixel_box`](Self::pixel_box) the glyph covers, row after
     /// row.
+    #[doc(alias = "stbtt_MakeGlyphBitmap")]
     pub fn coverage(&self, glyph: u16, scale: f32, area: PixelBox) -> Vec<u8> {
         let mut outline = Outline::new(scale, area);
         self.face.outline_glyph(GlyphId(glyph), &mut outline);

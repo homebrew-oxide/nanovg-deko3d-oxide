@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2017 Sean Barrett
 
-use stb_truetype::{Font, PixelBox, test_font};
+use stb_truetype::{Font, FontFile, PixelBox, test_font};
 
 #[test]
 fn metrics_are_in_units_of_the_font() {
@@ -99,4 +99,34 @@ fn curves_look_like_the_ones_of_the_original() {
         0x00, 0x76, 0xE1, 0xE0, 0x73, 0x00,
     ];
     assert_eq!(font.coverage(glyph, scale, area), expected);
+}
+
+/// Puts a font behind the header of a collection that has it twice.
+fn collection(font: &[u8]) -> Vec<u8> {
+    const HEADER: u32 = 20;
+    let words = [1 << 16, 2, HEADER, HEADER].map(u32::to_be_bytes);
+    let mut file = [b"ttcf", words.as_flattened(), font].concat();
+    // The offsets of the tables count from the start of the file.
+    for table in 0..usize::from(font[5]) {
+        let at = HEADER as usize + 12 + table * 16 + 8;
+        let field = file[at..].first_chunk_mut().unwrap();
+        *field = (u32::from_be_bytes(*field) + HEADER).to_be_bytes();
+    }
+    file
+}
+
+#[test]
+fn files_can_be_owned_and_have_more_than_one_font() {
+    let data = test_font();
+    let borrowed = FontFile::parse(&data[..], 0).unwrap();
+    let owned = FontFile::parse(collection(&data), 1).unwrap();
+    for file in [&borrowed, &owned] {
+        let font = file.font();
+        let [a, v] = ['A', 'V'].map(|character| font.glyph_index(character));
+        assert_eq!((font.ascent(), font.advance(a)), (800, 600));
+        assert_eq!((font.kerning(a, v), file.kerning(a, v)), (-80, -80));
+        assert_eq!(file.scale_for_em(20.0), font.scale_for_em(20.0));
+    }
+    assert!(FontFile::parse(&data[..], 1).is_err());
+    assert!(FontFile::parse(collection(&data), 2).is_err());
 }
