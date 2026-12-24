@@ -1,0 +1,23 @@
+[package]
+name = "check"
+description = "Compares what the GPU draws with a picture that is drawn in software"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "check"
+test = false
+bench = false
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+deko3d.workspace = true
+dk-framework.workspace = true
+libm.workspace = true
+nanovg = { workspace = true, features = ["software"] }
+nanovg-dk.workspace = true
+nx = { workspace = true, features = ["global-allocator", "panic-handler"] }
+
+[lints]
+workspace = true
