@@ -1,6 +1,6 @@
 [package]
 name = "nanovg"
-description = "Vector graphics and text, and a renderer for deko3d"
+description = "Vector graphics and text for games and tools, in the style of the canvas of HTML"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,11 +11,15 @@ repository.workspace = true
 software = []
 
 [dependencies]
+fontstash.workspace = true
+stb-image.workspace = true
 stb-truetype.workspace = true
+bitflags.workspace = true
 bytemuck.workspace = true
-deko3d.workspace = true
 libm.workspace = true
-nx-sf.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+nx.workspace = true
 
 [dev-dependencies]
 nanovg = { path = ".", features = ["software"] }

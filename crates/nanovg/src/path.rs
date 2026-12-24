@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Zlib
 // Copyright (c) 2020 Adubbz, Mikko Mononen memon@inside.org
 
-//! Shapes, and the triangles that fill them with smooth edges.
+//! Paths, and the triangles that fill or stroke them with smooth edges.
 
 use alloc::vec::Vec;
+use core::f32::consts::PI;
 use core::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
-use libm::{fabsf, sqrtf};
+use libm::{acosf, atan2f, ceilf, cosf, fabsf, sinf, sqrtf};
 
-/// The length of the control arms for a quarter of a circle.
-const KAPPA90: f32 = 0.552_284_8;
-const TESSELLATION_TOLERANCE: f32 = 0.25;
-/// Points that are closer are the same.
-const DISTANCE_TOLERANCE: f32 = 0.01;
-const MITER_LIMIT: f32 = 2.4;
-/// The width of the smooth edge in pixels.
-pub(crate) const FRINGE_WIDTH: f32 = 1.0;
+/// Points that are farther out than this many times the width of the line get no pointed corner,
+/// when shapes are filled.
+const FILL_MITER_LIMIT: f32 = 2.4;
 
+/// A corner of a triangle.
+#[doc(alias = "NVGvertex")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 #[repr(C)]
 pub struct Vertex {
     pub x: f32,
     pub y: f32,
+    /// For shapes, how far the vertex is from one side of the line to the other. The middle is 0.5.
     pub u: f32,
+    /// For shapes, how far the vertex is from the end of the line, up to 1.
     pub v: f32,
 }
 
@@ -33,93 +33,73 @@ impl Vertex {
     }
 }
 
-/// The vertices of one closed line.
+/// The vertices of one line of a path.
+#[doc(alias = "DKNVGpath")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contour {
-    /// A triangle fan.
+    /// A triangle fan. Empty for strokes.
     pub fill: Range<u32>,
-    /// A triangle strip around the fan.
-    pub fringe: Range<u32>,
+    /// A triangle strip: the smooth edge around the fan, or the stroke.
+    pub stroke: Range<u32>,
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Command {
+/// The direction of a closed line.
+#[doc(alias("NVGwinding", "NVGsolidity"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Winding {
+    /// Counterclockwise, for solid shapes.
+    #[default]
+    #[doc(alias = "NVG_CCW")]
+    Ccw = 1,
+    /// Clockwise, for holes.
+    #[doc(alias = "NVG_CW")]
+    Cw = 2,
+}
+
+impl Winding {
+    #[doc(alias = "NVG_SOLID")]
+    pub const SOLID: Self = Self::Ccw;
+    #[doc(alias = "NVG_HOLE")]
+    pub const HOLE: Self = Self::Cw;
+}
+
+/// The ends of a stroke.
+#[doc(alias = "NVGlineCap")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineCap {
+    /// The stroke ends at the last point.
+    #[default]
+    #[doc(alias = "NVG_BUTT")]
+    Butt = 0,
+    #[doc(alias = "NVG_ROUND")]
+    Round = 1,
+    /// The stroke goes on for half of its width.
+    #[doc(alias = "NVG_SQUARE")]
+    Square = 2,
+}
+
+/// The corners of a stroke.
+#[doc(alias = "NVGlineCap")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineJoin {
+    #[doc(alias = "NVG_ROUND")]
+    Round = 1,
+    /// The corner is cut off.
+    #[doc(alias = "NVG_BEVEL")]
+    Bevel = 3,
+    /// The corner is pointed, up to the miter limit.
+    #[default]
+    #[doc(alias = "NVG_MITER")]
+    Miter = 4,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Command {
     MoveTo([f32; 2]),
     LineTo([f32; 2]),
-    BezierTo([f32; 6]),
-    /// Turns the closed line around, so that it is a hole.
-    Hole,
-}
-
-/// One or more closed lines.
-#[derive(Clone, Debug, Default)]
-pub struct Path(Vec<Command>);
-
-impl Path {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn rect(mut self, x: f32, y: f32, width: f32, height: f32) -> Self {
-        self.0.extend([
-            Command::MoveTo([x, y]),
-            Command::LineTo([x, y + height]),
-            Command::LineTo([x + width, y + height]),
-            Command::LineTo([x + width, y]),
-        ]);
-        self
-    }
-
-    pub fn rounded_rect(mut self, x: f32, y: f32, width: f32, height: f32, radius: f32) -> Self {
-        if radius < 0.1 {
-            return self.rect(x, y, width, height);
-        }
-        let rx = radius.min(fabsf(width) * 0.5) * sign(width);
-        let ry = radius.min(fabsf(height) * 0.5) * sign(height);
-        let (right, bottom) = (x + width, y + height);
-        let arm = 1.0 - KAPPA90;
-        self.0.extend([
-            Command::MoveTo([x, y + ry]),
-            Command::LineTo([x, bottom - ry]),
-            Command::BezierTo([x, bottom - ry * arm, x + rx * arm, bottom, x + rx, bottom]),
-            Command::LineTo([right - rx, bottom]),
-            Command::BezierTo([
-                right - rx * arm,
-                bottom,
-                right,
-                bottom - ry * arm,
-                right,
-                bottom - ry,
-            ]),
-            Command::LineTo([right, y + ry]),
-            Command::BezierTo([right, y + ry * arm, right - rx * arm, y, right - rx, y]),
-            Command::LineTo([x + rx, y]),
-            Command::BezierTo([x + rx * arm, y, x, y + ry * arm, x, y + ry]),
-        ]);
-        self
-    }
-
-    pub fn ellipse(mut self, cx: f32, cy: f32, rx: f32, ry: f32) -> Self {
-        let (kx, ky) = (rx * KAPPA90, ry * KAPPA90);
-        self.0.extend([
-            Command::MoveTo([cx - rx, cy]),
-            Command::BezierTo([cx - rx, cy + ky, cx - kx, cy + ry, cx, cy + ry]),
-            Command::BezierTo([cx + kx, cy + ry, cx + rx, cy + ky, cx + rx, cy]),
-            Command::BezierTo([cx + rx, cy - ky, cx + kx, cy - ry, cx, cy - ry]),
-            Command::BezierTo([cx - kx, cy - ry, cx - rx, cy - ky, cx - rx, cy]),
-        ]);
-        self
-    }
-
-    /// Makes the last shape a hole in the ones before.
-    pub fn hole(mut self) -> Self {
-        self.0.push(Command::Hole);
-        self
-    }
-}
-
-fn sign(value: f32) -> f32 {
-    if value >= 0.0 { 1.0 } else { -1.0 }
+    BezierTo([[f32; 2]; 3]),
+    Close,
+    Winding(Winding),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -131,7 +111,7 @@ struct Point {
     dy: f32,
     /// The distance to the next point.
     length: f32,
-    /// Where the edge moves to when it gets thicker.
+    /// Where the edge moves to when the line gets thicker.
     dmx: f32,
     dmy: f32,
     is_corner: bool,
@@ -140,52 +120,89 @@ struct Point {
     is_inner_bevel: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Line {
     points: Range<usize>,
-    is_hole: bool,
+    is_closed: bool,
+    winding: Winding,
     is_convex: bool,
 }
 
-/// Turns paths into triangles. It keeps its memory from one path to the next.
-#[derive(Debug, Default)]
-pub(crate) struct Tessellator {
+/// Where the triangles go.
+pub(crate) struct Output<'a> {
+    pub vertices: &'a mut Vec<Vertex>,
+    pub contours: &'a mut Vec<Contour>,
+}
+
+/// How to draw a stroke. `width` is half of the whole width.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StrokeStyle {
+    pub width: f32,
+    pub cap: LineCap,
+    pub join: LineJoin,
+    pub miter_limit: f32,
+}
+
+/// How exact the lines are, in pixels of the drawing.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Precision {
+    /// Between a curve and the lines that stand for it.
+    pub tessellation: f32,
+    /// Points that are closer are the same.
+    pub distance: f32,
+    /// The width of the smooth edge.
+    pub fringe: f32,
+}
+
+impl Precision {
+    pub fn new(pixel_ratio: f32) -> Self {
+        Self {
+            tessellation: 0.25 / pixel_ratio,
+            distance: 0.01 / pixel_ratio,
+            fringe: 1.0 / pixel_ratio,
+        }
+    }
+}
+
+/// A path as lines between points. It keeps its memory from one path to the next.
+#[derive(Clone, Debug)]
+pub(crate) struct PathCache {
+    pub precision: Precision,
     points: Vec<Point>,
     lines: Vec<Line>,
-}
-
-/// What [`Tessellator::fill`] made.
-pub(crate) struct Fill {
-    pub is_convex: bool,
     /// Left, top, right and bottom.
-    pub bounds: [f32; 4],
+    bounds: [f32; 4],
 }
 
-impl Tessellator {
-    pub fn fill(
-        &mut self,
-        path: &Path,
-        vertices: &mut Vec<Vertex>,
-        contours: &mut Vec<Contour>,
-    ) -> Fill {
-        self.flatten(path);
-        let bounds = self.measure();
-        for line in &mut self.lines {
-            line.is_convex = calculate_joins(&mut self.points[line.points.clone()]);
+impl PathCache {
+    pub fn new() -> Self {
+        Self {
+            precision: Precision::new(1.0),
+            points: Vec::new(),
+            lines: Vec::new(),
+            bounds: [0.0; 4],
         }
-        let is_convex = matches!(self.lines.as_slice(), [line] if line.is_convex);
-        contours.extend(
-            self.lines
-                .iter()
-                .map(|line| expand(&self.points[line.points.clone()], is_convex, vertices)),
-        );
-        Fill { is_convex, bounds }
     }
 
-    fn add_point(&mut self, x: f32, y: f32, is_corner: bool) {
-        let start = self.lines.last().map_or(0, |line| line.points.start);
-        if let Some(last) = self.points[start..].last_mut()
-            && are_equal(last, x, y)
+    pub fn clear(&mut self) {
+        self.points.clear();
+        self.lines.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    pub fn bounds(&self) -> [f32; 4] {
+        self.bounds
+    }
+
+    fn add_point(&mut self, [x, y]: [f32; 2], is_corner: bool) {
+        let Some(line) = self.lines.last_mut() else {
+            return;
+        };
+        if let Some(last) = self.points[line.points.start..].last_mut()
+            && are_equal([last.x, last.y], [x, y], self.precision.distance)
         {
             last.is_corner |= is_corner;
             return;
@@ -196,83 +213,90 @@ impl Tessellator {
             is_corner,
             ..Point::default()
         });
+        line.points.end = self.points.len();
     }
 
-    fn flatten(&mut self, path: &Path) {
-        self.points.clear();
-        self.lines.clear();
-        for command in &path.0 {
+    /// Turns a path into lines, if that was not done before.
+    pub fn flatten(&mut self, commands: &[Command]) {
+        if !self.lines.is_empty() {
+            return;
+        }
+        for command in commands {
             match *command {
-                Command::MoveTo([x, y]) => {
-                    self.end_line();
+                Command::MoveTo(to) => {
                     let start = self.points.len();
                     self.lines.push(Line {
                         points: start..start,
                         ..Line::default()
                     });
-                    self.add_point(x, y, true);
+                    self.add_point(to, true);
                 }
-                Command::LineTo([x, y]) => self.add_point(x, y, true),
-                Command::BezierTo([x2, y2, x3, y3, x4, y4]) => {
+                Command::LineTo(to) => self.add_point(to, true),
+                Command::BezierTo([control1, control2, to]) => {
                     if let Some(&Point { x, y, .. }) = self.points.last() {
-                        self.add_bezier([x, y, x2, y2, x3, y3, x4, y4], 0, true);
+                        self.add_bezier([[x, y], control1, control2, to], 0, true);
                     }
                 }
-                Command::Hole => {
+                Command::Close => {
                     if let Some(line) = self.lines.last_mut() {
-                        line.is_hole = true;
+                        line.is_closed = true;
+                    }
+                }
+                Command::Winding(winding) => {
+                    if let Some(line) = self.lines.last_mut() {
+                        line.winding = winding;
                     }
                 }
             }
         }
-        self.end_line();
+        self.measure();
     }
 
-    fn end_line(&mut self) {
-        if let Some(line) = self.lines.last_mut() {
-            line.points.end = self.points.len();
-        }
-    }
-
-    fn add_bezier(&mut self, curve: [f32; 8], level: u32, is_corner: bool) {
+    fn add_bezier(&mut self, curve: [[f32; 2]; 4], level: u32, is_corner: bool) {
         if level > 10 {
             return;
         }
-        let [x1, y1, x2, y2, x3, y3, x4, y4] = curve;
-        let dx = x4 - x1;
-        let dy = y4 - y1;
+        let [[x1, y1], [x2, y2], [x3, y3], [x4, y4]] = curve;
+        let (dx, dy) = (x4 - x1, y4 - y1);
         let d2 = fabsf((x2 - x4) * dy - (y2 - y4) * dx);
         let d3 = fabsf((x3 - x4) * dy - (y3 - y4) * dx);
-        if (d2 + d3) * (d2 + d3) < TESSELLATION_TOLERANCE * (dx * dx + dy * dy) {
-            self.add_point(x4, y4, is_corner);
+        if (d2 + d3) * (d2 + d3) < self.precision.tessellation * (dx * dx + dy * dy) {
+            self.add_point([x4, y4], is_corner);
             return;
         }
 
-        let middle = |a: f32, b: f32| (a + b) * 0.5;
-        let (x12, y12) = (middle(x1, x2), middle(y1, y2));
-        let (x23, y23) = (middle(x2, x3), middle(y2, y3));
-        let (x34, y34) = (middle(x3, x4), middle(y3, y4));
-        let (x123, y123) = (middle(x12, x23), middle(y12, y23));
-        let (x234, y234) = (middle(x23, x34), middle(y23, y34));
-        let (x, y) = (middle(x123, x234), middle(y123, y234));
-        self.add_bezier([x1, y1, x12, y12, x123, y123, x, y], level + 1, false);
-        self.add_bezier([x, y, x234, y234, x34, y34, x4, y4], level + 1, is_corner);
+        let middle = |a: [f32; 2], b: [f32; 2]| [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+        let [p1, p2, p3, p4] = curve;
+        let (p12, p23, p34) = (middle(p1, p2), middle(p2, p3), middle(p3, p4));
+        let (p123, p234) = (middle(p12, p23), middle(p23, p34));
+        let p1234 = middle(p123, p234);
+        self.add_bezier([p1, p12, p123, p1234], level + 1, false);
+        self.add_bezier([p1234, p234, p34, p4], level + 1, is_corner);
     }
 
-    /// Calculates the directions between the points, and returns the area that all lines cover.
-    fn measure(&mut self) -> [f32; 4] {
+    /// Calculates the directions between the points, and the area that all lines cover.
+    fn measure(&mut self) {
         let mut bounds = [1e6f32, 1e6, -1e6, -1e6];
         for line in &mut self.lines {
-            let points = &mut self.points[line.points.clone()];
-            if let [first, .., last] = points
-                && are_equal(last, first.x, first.y)
+            let points = &self.points[line.points.clone()];
+            if let (Some(first), Some(last)) = (points.first(), points.last())
+                && are_equal(
+                    [last.x, last.y],
+                    [first.x, first.y],
+                    self.precision.distance,
+                )
             {
                 line.points.end -= 1;
+                line.is_closed = true;
             }
             let points = &mut self.points[line.points.clone()];
             if points.len() > 2 {
                 let area = area(points);
-                if (!line.is_hole && area < 0.0) || (line.is_hole && area > 0.0) {
+                let is_wrong = match line.winding {
+                    Winding::Ccw => area < 0.0,
+                    Winding::Cw => area > 0.0,
+                };
+                if is_wrong {
                     points.reverse();
                 }
             }
@@ -290,16 +314,121 @@ impl Tessellator {
                 ];
             }
         }
-        bounds
+        self.bounds = bounds;
+    }
+
+    /// Calculates how the edges turn at every point.
+    fn calculate_joins(&mut self, width: f32, join: LineJoin, miter_limit: f32) {
+        let inverse_width = if width > 0.0 { 1.0 / width } else { 0.0 };
+        for line in &mut self.lines {
+            let points = &mut self.points[line.points.clone()];
+            let mut previous = points.last().copied().unwrap_or_default();
+            let mut left_turns = 0;
+            for point in points.iter_mut() {
+                point.dmx = (previous.dy + point.dy) * 0.5;
+                point.dmy = (-previous.dx + -point.dx) * 0.5;
+                let square = point.dmx * point.dmx + point.dmy * point.dmy;
+                if square > 0.000_001 {
+                    let scale = (1.0 / square).min(600.0);
+                    point.dmx *= scale;
+                    point.dmy *= scale;
+                }
+                point.is_left_turn = point.dx * previous.dy - previous.dx * point.dy > 0.0;
+                left_turns += usize::from(point.is_left_turn);
+
+                let limit = (previous.length.min(point.length) * inverse_width).max(1.01);
+                point.is_inner_bevel = square * limit * limit < 1.0;
+                point.is_beveled = point.is_corner
+                    && (square * miter_limit * miter_limit < 1.0 || join != LineJoin::Miter);
+                previous = *point;
+            }
+            line.is_convex = left_turns == points.len();
+        }
+    }
+
+    /// Fills the path. Without `is_smooth`, the edge has no triangles of its own.
+    ///
+    /// Returns whether the path is one convex line, which can be drawn without a stencil.
+    pub fn fill(&mut self, is_smooth: bool, output: &mut Output<'_>) -> bool {
+        let fringe = self.precision.fringe;
+        let width = if is_smooth { fringe } else { 0.0 };
+        self.calculate_joins(width, LineJoin::Miter, FILL_MITER_LIMIT);
+        let is_convex = matches!(self.lines.as_slice(), [line] if line.is_convex);
+        for line in &self.lines {
+            let points = &self.points[line.points.clone()];
+            let start = output.vertices.len() as u32;
+            if is_smooth {
+                add_inside(points, 0.5 * fringe, output.vertices);
+                let middle = output.vertices.len() as u32;
+                add_fringe(points, fringe, is_convex, output.vertices);
+                output.contours.push(Contour {
+                    fill: start..middle,
+                    stroke: middle..output.vertices.len() as u32,
+                });
+            } else {
+                let vertices = points.iter().map(|at| Vertex::new(at.x, at.y, 0.5, 1.0));
+                output.vertices.extend(vertices);
+                let end = output.vertices.len() as u32;
+                output.contours.push(Contour {
+                    fill: start..end,
+                    stroke: end..end,
+                });
+            }
+        }
+        is_convex
+    }
+
+    /// Strokes the path. Without `is_smooth`, the edges are sharp.
+    pub fn stroke(&mut self, style: &StrokeStyle, is_smooth: bool, output: &mut Output<'_>) {
+        // One gradient from the left to the right side. Its middle is opaque.
+        let (fringe, sides) = if is_smooth {
+            (self.precision.fringe, [0.0, 1.0])
+        } else {
+            (0.0, [0.5, 0.5])
+        };
+        let pen = Pen {
+            width: style.width + fringe * 0.5,
+            fringe,
+            sides,
+            divisions: curve_divisions(style.width, PI, self.precision.tessellation),
+        };
+        self.calculate_joins(pen.width, style.join, style.miter_limit);
+        for line in &self.lines {
+            let points = &self.points[line.points.clone()];
+            let start = output.vertices.len() as u32;
+            match points {
+                [first, second, ..] if !line.is_closed => {
+                    pen.start(first, second, style.cap, output.vertices);
+                    for pair in points[..points.len() - 1].windows(2) {
+                        pen.join(&pair[0], &pair[1], style.join, output.vertices);
+                    }
+                    let [.., previous, last] = points else {
+                        unreachable!("there are two points or more");
+                    };
+                    pen.end(previous, last, style.cap, output.vertices);
+                }
+                _ => {
+                    for (previous, point) in pairs(points) {
+                        pen.join(previous, point, style.join, output.vertices);
+                    }
+                    close_strip(start, sides, output.vertices);
+                }
+            }
+            let end = output.vertices.len() as u32;
+            output.contours.push(Contour {
+                fill: start..start,
+                stroke: start..end,
+            });
+        }
     }
 }
 
-fn are_equal(point: &Point, x: f32, y: f32) -> bool {
-    let (dx, dy) = (x - point.x, y - point.y);
-    dx * dx + dy * dy < DISTANCE_TOLERANCE * DISTANCE_TOLERANCE
+pub(crate) fn are_equal([x1, y1]: [f32; 2], [x2, y2]: [f32; 2], tolerance: f32) -> bool {
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    dx * dx + dy * dy < tolerance * tolerance
 }
 
-fn normalize(x: &mut f32, y: &mut f32) -> f32 {
+pub(crate) fn normalize(x: &mut f32, y: &mut f32) -> f32 {
     let length = sqrtf(*x * *x + *y * *y);
     if length > 1e-6 {
         let inverse = 1.0 / length;
@@ -319,53 +448,33 @@ fn area(points: &[Point]) -> f32 {
     triangles.fold(0.0, |sum, triangle| sum + triangle) * 0.5
 }
 
-/// Calculates how the edge turns at every point. Returns whether the line is convex.
-fn calculate_joins(points: &mut [Point]) -> bool {
-    let Some(&last) = points.last() else {
-        return false;
-    };
-    let mut previous = last;
-    let mut left_turns = 0;
-    for point in points.iter_mut() {
-        point.dmx = (previous.dy + point.dy) * 0.5;
-        point.dmy = (-previous.dx + -point.dx) * 0.5;
-        let square = point.dmx * point.dmx + point.dmy * point.dmy;
-        if square > 0.000_001 {
-            let scale = (1.0 / square).min(600.0);
-            point.dmx *= scale;
-            point.dmy *= scale;
-        }
-        point.is_left_turn = point.dx * previous.dy - previous.dx * point.dy > 0.0;
-        left_turns += usize::from(point.is_left_turn);
-
-        let limit = (previous.length.min(point.length) * (1.0 / FRINGE_WIDTH)).max(1.01);
-        point.is_inner_bevel = square * limit * limit < 1.0;
-        point.is_beveled = point.is_corner && square * MITER_LIMIT * MITER_LIMIT < 1.0;
-        previous = *point;
-    }
-    left_turns == points.len()
+/// Into how many lines a part of a circle has to be split.
+fn curve_divisions(radius: f32, arc: f32, tolerance: f32) -> u32 {
+    let angle = acosf(radius / (radius + tolerance)) * 2.0;
+    (ceilf(arc / angle) as u32).max(2)
 }
 
-/// Makes the triangles for one line: the area inside, and the edge that fades out.
-fn expand(points: &[Point], is_convex: bool, vertices: &mut Vec<Vertex>) -> Contour {
-    let half = 0.5 * FRINGE_WIDTH;
-    let pairs = || {
-        points
-            .iter()
-            .cycle()
-            .skip(points.len().max(1) - 1)
-            .zip(points)
-    };
+/// Every point of a closed line with the one before.
+fn pairs(points: &[Point]) -> impl Iterator<Item = (&Point, &Point)> {
+    points.last().into_iter().chain(points).zip(points)
+}
 
-    let start = vertices.len() as u32;
-    for (previous, point) in pairs() {
+/// Ends the strip of a closed line where it started.
+fn close_strip(start: u32, [left, right]: [f32; 2], vertices: &mut Vec<Vertex>) {
+    if let &[first, second, ..] = &vertices[start as usize..] {
+        vertices.extend([
+            Vertex::new(first.x, first.y, left, 1.0),
+            Vertex::new(second.x, second.y, right, 1.0),
+        ]);
+    }
+}
+
+/// The area inside of a line, up to the opaque side of the smooth edge.
+fn add_inside(points: &[Point], inset: f32, vertices: &mut Vec<Vertex>) {
+    for (previous, point) in pairs(points) {
         let mut add = |dx: f32, dy: f32| {
-            vertices.push(Vertex::new(
-                point.x + dx * half,
-                point.y + dy * half,
-                0.5,
-                1.0,
-            ));
+            let (x, y) = (point.x + dx * inset, point.y + dy * inset);
+            vertices.push(Vertex::new(x, y, 0.5, 1.0));
         };
         if point.is_beveled && !point.is_left_turn {
             add(previous.dy, -previous.dx);
@@ -374,37 +483,62 @@ fn expand(points: &[Point], is_convex: bool, vertices: &mut Vec<Vertex>) -> Cont
             add(point.dmx, point.dmy);
         }
     }
-    let middle = vertices.len() as u32;
+}
 
+/// The smooth edge around a filled line.
+fn add_fringe(points: &[Point], fringe: f32, is_convex: bool, vertices: &mut Vec<Vertex>) {
+    let half = 0.5 * fringe;
     // Half of the edge is enough around convex shapes, which need no stencil: it starts at the
-    // vertices from above, where the shape is opaque.
-    let (left, left_u) = if is_convex {
-        (half, 0.5)
+    // vertices of the inside, where the shape is opaque.
+    let left = if is_convex {
+        Side {
+            width: half,
+            u: 0.5,
+        }
     } else {
-        (FRINGE_WIDTH + half, 0.0)
+        Side {
+            width: fringe + half,
+            u: 0.0,
+        }
     };
-    let right = FRINGE_WIDTH - half;
-    for (previous, point) in pairs() {
+    let right = Side {
+        width: fringe - half,
+        u: 1.0,
+    };
+    let start = vertices.len() as u32;
+    for (previous, point) in pairs(points) {
         if point.is_beveled || point.is_inner_bevel {
-            bevel_join(previous, point, left, right, left_u, vertices);
+            bevel_join(previous, point, left, right, vertices);
         } else {
-            let (dx, dy) = (point.dmx, point.dmy);
-            vertices.extend([
-                Vertex::new(point.x + dx * left, point.y + dy * left, left_u, 1.0),
-                Vertex::new(point.x - dx * right, point.y - dy * right, 1.0, 1.0),
-            ]);
+            miter_join(point, left, right, vertices);
         }
     }
-    if let &[first, second, ..] = &vertices[middle as usize..] {
-        vertices.extend([
-            Vertex::new(first.x, first.y, left_u, 1.0),
-            Vertex::new(second.x, second.y, 1.0, 1.0),
-        ]);
-    }
-    Contour {
-        fill: start..middle,
-        fringe: middle..vertices.len() as u32,
-    }
+    close_strip(start, [left.u, right.u], vertices);
+}
+
+/// One side of a strip: its distance from the line, and the first texture coordinate there.
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    width: f32,
+    u: f32,
+}
+
+fn miter_join(point: &Point, left: Side, right: Side, vertices: &mut Vec<Vertex>) {
+    let (dx, dy) = (point.dmx, point.dmy);
+    vertices.extend([
+        Vertex::new(
+            point.x + dx * left.width,
+            point.y + dy * left.width,
+            left.u,
+            1.0,
+        ),
+        Vertex::new(
+            point.x - dx * right.width,
+            point.y - dy * right.width,
+            right.u,
+            1.0,
+        ),
+    ]);
 }
 
 /// The inner side of a corner: one point, or one for each of the lines.
@@ -422,20 +556,22 @@ fn choose_bevel(previous: &Point, point: &Point, width: f32) -> [[f32; 2]; 2] {
 fn bevel_join(
     previous: &Point,
     point: &Point,
-    left: f32,
-    right: f32,
-    left_u: f32,
+    left: Side,
+    right: Side,
     vertices: &mut Vec<Vertex>,
 ) {
-    const RIGHT_U: f32 = 1.0;
     let (dlx0, dly0) = (previous.dy, -previous.dx);
     let (dlx1, dly1) = (point.dy, -point.dx);
     let at = |[x, y]: [f32; 2], u: f32| Vertex::new(x, y, u, 1.0);
     let center = at([point.x, point.y], 0.5);
 
     if point.is_left_turn {
-        let [inner0, inner1] = choose_bevel(previous, point, left).map(|inner| at(inner, left_u));
-        let outer = |x: f32, y: f32| at([point.x - x * right, point.y - y * right], RIGHT_U);
+        let [inner0, inner1] =
+            choose_bevel(previous, point, left.width).map(|inner| at(inner, left.u));
+        let outer = |x: f32, y: f32| {
+            let (x, y) = (point.x - x * right.width, point.y - y * right.width);
+            at([x, y], right.u)
+        };
         let (outer0, outer1) = (outer(dlx0, dly0), outer(dlx1, dly1));
         vertices.extend([inner0, outer0]);
         if point.is_beveled {
@@ -447,8 +583,11 @@ fn bevel_join(
         vertices.extend([inner1, outer1]);
     } else {
         let [inner0, inner1] =
-            choose_bevel(previous, point, -right).map(|inner| at(inner, RIGHT_U));
-        let outer = |x: f32, y: f32| at([point.x + x * left, point.y + y * left], left_u);
+            choose_bevel(previous, point, -right.width).map(|inner| at(inner, right.u));
+        let outer = |x: f32, y: f32| {
+            let (x, y) = (point.x + x * left.width, point.y + y * left.width);
+            at([x, y], left.u)
+        };
         let (outer0, outer1) = (outer(dlx0, dly0), outer(dlx1, dly1));
         vertices.extend([outer0, inner0]);
         if point.is_beveled {
@@ -458,5 +597,174 @@ fn bevel_join(
             vertices.extend([outer0, center, miter, miter, outer1, center]);
         }
         vertices.extend([outer1, inner1]);
+    }
+}
+
+/// Draws strokes.
+#[derive(Clone, Copy, Debug)]
+struct Pen {
+    /// Half of the width, with half of the smooth edge.
+    width: f32,
+    fringe: f32,
+    /// The first texture coordinate at the left and at the right side.
+    sides: [f32; 2],
+    /// Of half of a circle.
+    divisions: u32,
+}
+
+impl Pen {
+    fn join(&self, previous: &Point, point: &Point, join: LineJoin, vertices: &mut Vec<Vertex>) {
+        let [left, right] = self.sides.map(|u| Side {
+            width: self.width,
+            u,
+        });
+        if !point.is_beveled && !point.is_inner_bevel {
+            miter_join(point, left, right, vertices);
+        } else if join == LineJoin::Round {
+            self.round_join(previous, point, vertices);
+        } else {
+            bevel_join(previous, point, left, right, vertices);
+        }
+    }
+
+    fn round_join(&self, previous: &Point, point: &Point, vertices: &mut Vec<Vertex>) {
+        let [left, right] = self.sides;
+        let width = self.width;
+        let (dlx0, dly0) = (previous.dy, -previous.dx);
+        let (dlx1, dly1) = (point.dy, -point.dx);
+        let at = |[x, y]: [f32; 2], u: f32| Vertex::new(x, y, u, 1.0);
+        let center = at([point.x, point.y], 0.5);
+        let steps = |angle: f32| {
+            let steps = ceilf(angle / PI * self.divisions as f32) as i32;
+            steps.clamp(2, self.divisions as i32)
+        };
+        let on_circle = |step: i32, steps: i32, from: f32, to: f32| {
+            let part = step as f32 / (steps - 1) as f32;
+            let angle = from + part * (to - from);
+            [point.x + cosf(angle) * width, point.y + sinf(angle) * width]
+        };
+
+        if point.is_left_turn {
+            let [inner0, inner1] = choose_bevel(previous, point, width);
+            let from = atan2f(-dly0, -dlx0);
+            let mut to = atan2f(-dly1, -dlx1);
+            if to > from {
+                to -= PI * 2.0;
+            }
+            vertices.extend([
+                at(inner0, left),
+                at([point.x - dlx0 * width, point.y - dly0 * width], right),
+            ]);
+            let steps = steps(from - to);
+            vertices.extend(
+                (0..steps).flat_map(|step| [center, at(on_circle(step, steps, from, to), right)]),
+            );
+            vertices.extend([
+                at(inner1, left),
+                at([point.x - dlx1 * width, point.y - dly1 * width], right),
+            ]);
+        } else {
+            let [inner0, inner1] = choose_bevel(previous, point, -width);
+            let from = atan2f(dly0, dlx0);
+            let mut to = atan2f(dly1, dlx1);
+            if to < from {
+                to += PI * 2.0;
+            }
+            vertices.extend([
+                at([point.x + dlx0 * width, point.y + dly0 * width], left),
+                at(inner0, right),
+            ]);
+            let steps = steps(to - from);
+            vertices.extend(
+                (0..steps).flat_map(|step| [at(on_circle(step, steps, from, to), left), center]),
+            );
+            vertices.extend([
+                at([point.x + dlx1 * width, point.y + dly1 * width], left),
+                at(inner1, right),
+            ]);
+        }
+    }
+
+    /// The two sides of the line at a point, and the fade out if `v` is 0.
+    fn edge(&self, [x, y]: [f32; 2], [dx, dy]: [f32; 2], v: f32) -> [Vertex; 2] {
+        let (dlx, dly) = (dy * self.width, -dx * self.width);
+        let [left, right] = self.sides;
+        [
+            Vertex::new(x + dlx, y + dly, left, v),
+            Vertex::new(x - dlx, y - dly, right, v),
+        ]
+    }
+
+    /// How far the line goes on after its last point. A round end is made in another way.
+    fn extension(&self, cap: LineCap) -> Option<f32> {
+        match cap {
+            LineCap::Butt => Some(-self.fringe * 0.5),
+            LineCap::Square => Some(self.width - self.fringe),
+            LineCap::Round => None,
+        }
+    }
+
+    /// Half of a circle. `sign` is the direction in which it goes on.
+    fn half_circle(
+        &self,
+        point: &Point,
+        [dx, dy]: [f32; 2],
+        sign: f32,
+    ) -> impl Iterator<Item = [Vertex; 2]> {
+        let (x, y, width) = (point.x, point.y, self.width);
+        let (dlx, dly) = (dy, -dx);
+        let (left, divisions) = (self.sides[0], self.divisions);
+        (0..divisions).map(move |step| {
+            let angle = step as f32 / (divisions - 1) as f32 * PI;
+            let (ax, ay) = (cosf(angle) * width, sinf(angle) * width * sign);
+            [
+                Vertex::new(x - dlx * ax + dx * ay, y - dly * ax + dy * ay, left, 1.0),
+                Vertex::new(x, y, 0.5, 1.0),
+            ]
+        })
+    }
+
+    fn start(&self, point: &Point, next: &Point, cap: LineCap, vertices: &mut Vec<Vertex>) {
+        let (mut dx, mut dy) = (next.x - point.x, next.y - point.y);
+        normalize(&mut dx, &mut dy);
+        let direction = [dx, dy];
+        if let Some(extension) = self.extension(cap) {
+            let (x, y) = (point.x - dx * extension, point.y - dy * extension);
+            let outer = self
+                .edge([x, y], direction, 0.0)
+                .map(|vertex| self.fade(vertex, direction, -1.0));
+            vertices.extend(outer);
+            vertices.extend(self.edge([x, y], direction, 1.0));
+        } else {
+            vertices.extend(self.half_circle(point, direction, -1.0).flatten());
+            vertices.extend(self.edge([point.x, point.y], direction, 1.0));
+        }
+    }
+
+    fn end(&self, previous: &Point, point: &Point, cap: LineCap, vertices: &mut Vec<Vertex>) {
+        let (mut dx, mut dy) = (point.x - previous.x, point.y - previous.y);
+        normalize(&mut dx, &mut dy);
+        let direction = [dx, dy];
+        if let Some(extension) = self.extension(cap) {
+            let (x, y) = (point.x + dx * extension, point.y + dy * extension);
+            vertices.extend(self.edge([x, y], direction, 1.0));
+            let outer = self
+                .edge([x, y], direction, 0.0)
+                .map(|vertex| self.fade(vertex, direction, 1.0));
+            vertices.extend(outer);
+        } else {
+            vertices.extend(self.edge([point.x, point.y], direction, 1.0));
+            let half_circle = self.half_circle(point, direction, 1.0);
+            vertices.extend(half_circle.flat_map(|[outer, center]| [center, outer]));
+        }
+    }
+
+    /// Moves a vertex to the outer side of the smooth edge.
+    fn fade(&self, vertex: Vertex, [dx, dy]: [f32; 2], sign: f32) -> Vertex {
+        Vertex {
+            x: vertex.x + dx * self.fringe * sign,
+            y: vertex.y + dy * self.fringe * sign,
+            ..vertex
+        }
     }
 }

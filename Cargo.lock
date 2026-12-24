@@ -41,28 +41,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deko3d"
-version = "0.1.0"
-dependencies = [
- "bitflags",
- "bytemuck",
- "deko3d-maxwell",
- "libm",
- "nx",
- "nx-display",
- "nx-nvidia",
- "nx-services",
- "nx-sf",
-]
-
-[[package]]
-name = "deko3d-maxwell"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
-]
-
-[[package]]
 name = "fontstash"
 version = "0.1.0"
 dependencies = [
@@ -81,11 +59,13 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 name = "nanovg"
 version = "0.1.0"
 dependencies = [
+ "bitflags",
  "bytemuck",
- "deko3d",
+ "fontstash",
  "libm",
  "nanovg",
- "nx-sf",
+ "nx",
+ "stb-image",
  "stb-truetype",
 ]
 
