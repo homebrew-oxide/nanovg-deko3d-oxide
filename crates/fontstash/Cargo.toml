@@ -1,0 +1,20 @@
+[package]
+name = "fontstash"
+description = "Places the glyphs of a text, and keeps their pixels in a texture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libm.workspace = true
+stb-truetype.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+nx.workspace = true
+
+[dev-dependencies]
+stb-truetype = { workspace = true, features = ["test-font"] }
+
+[lints]
+workspace = true
