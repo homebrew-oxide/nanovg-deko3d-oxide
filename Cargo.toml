@@ -15,6 +15,7 @@ deko3d = { path = "../deko3d-oxide/crates/deko3d" }
 fontstash = { path = "crates/fontstash" }
 libm = "0.2"
 nanovg = { path = "crates/nanovg" }
+nanovg-dk = { path = "crates/nanovg-dk" }
 nx = { path = "../libnx-oxide/crates/nx", default-features = false }
 nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
 stb-image = { path = "crates/stb-image" }
