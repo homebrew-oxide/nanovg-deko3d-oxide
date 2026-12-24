@@ -10,6 +10,7 @@ use crate::atlas::Atlas;
 use crate::blur::blur;
 
 /// The corner of the screen where both coordinates are 0.
+#[doc(alias = "FONSflags")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Origin {
     #[default]

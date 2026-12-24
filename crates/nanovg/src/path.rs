@@ -34,7 +34,7 @@ impl Vertex {
 }
 
 /// The vertices of one line of a path.
-#[doc(alias = "DKNVGpath")]
+#[doc(alias("NVGpath", "DKNVGpath"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contour {
     /// A triangle fan. Empty for strokes.

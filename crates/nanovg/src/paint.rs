@@ -214,7 +214,7 @@ pub enum CompositeOperation {
 }
 
 /// The factors for the new color (source) and the one in the picture (destination).
-#[doc(alias = "NVGcompositeOperationState")]
+#[doc(alias("NVGcompositeOperationState", "DKNVGblend"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Blend {
     pub src_rgb: BlendFactor,

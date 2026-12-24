@@ -9,6 +9,7 @@ use crate::stash::{FontId, FontStash, HorizontalAlign, StashFont, State, Style, 
 use crate::texture::Origin;
 
 /// Whether the pixels of a glyph have to be in the texture.
+#[doc(alias = "FONSglyphBitmap")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlyphBitmap {
     /// For measuring. The texture coordinates mean nothing.
